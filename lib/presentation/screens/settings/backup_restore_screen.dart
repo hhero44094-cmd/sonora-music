@@ -40,12 +40,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   }
 
   Future<void> _restoreFromPicker() async {
-    final res = await FilePicker.platform.pickFiles(
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['json'],
     );
-    if (res == null || res.files.single.path == null) return;
-    await _restoreFile(res.files.single.path!);
+    if (res.isEmpty || res.first.path == null) return;
+    await _restoreFile(res.first.path!);
   }
 
   Future<void> _restoreFile(String path) async {

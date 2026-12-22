@@ -77,9 +77,9 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
   }
 
   Future<void> _pickArtwork() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.image);
-    if (res != null && res.files.single.path != null) {
-      setState(() => _newArtworkPath = res.files.single.path);
+    final res = await FilePicker.pickFiles(type: FileType.image);
+    if (res.isNotEmpty && res.first.path != null) {
+      setState(() => _newArtworkPath = res.first.path);
     }
   }
 

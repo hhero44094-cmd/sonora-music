@@ -43,9 +43,9 @@ class _CreatePlaylistScreenState extends ConsumerState<CreatePlaylistScreen> {
   }
 
   Future<void> _pickCover() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.image);
-    if (res != null && res.files.single.path != null) {
-      setState(() => _coverPath = res.files.single.path);
+    final res = await FilePicker.pickFiles(type: FileType.image);
+    if (res.isNotEmpty && res.first.path != null) {
+      setState(() => _coverPath = res.first.path);
     }
   }
 

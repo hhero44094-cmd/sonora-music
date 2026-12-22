@@ -100,12 +100,12 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
   }
 
   Future<void> _importLrcFile(SongModel song) async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['lrc', 'txt'],
     );
-    if (result != null && result.files.single.path != null) {
-      final text = await File(result.files.single.path!).readAsString();
+    if (result.isNotEmpty && result.first.path != null) {
+      final text = await File(result.first.path!).readAsString();
       if (text.trim().isNotEmpty) {
         await LibraryRepository.instance.saveManualLyrics(song.id, text);
         ref.invalidate(songLyricsProvider(song));
