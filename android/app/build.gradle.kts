@@ -30,14 +30,6 @@ android {
         multiDexEnabled = true
     }
 
-    // Icon .b64 files live in res/ for the CI decode step; exclude them
-    // from resource packaging (aapt rejects unknown extensions).
-    sourceSets {
-        getByName("main") {
-            res.exclude("**/*.b64")
-        }
-    }
-
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -60,4 +52,12 @@ dependencies {
 
 flutter {
     source = "../.."
+}
+
+// Icon .b64 files live in res/ for the CI decode step; delete them before
+// resource packaging (aapt rejects unknown extensions in res/).
+tasks.named("preBuild") {
+    doFirst {
+        fileTree("src/main/res") { include("**/*.b64") }.forEach { it.delete() }
+    }
 }
