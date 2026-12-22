@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
@@ -37,28 +38,35 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _bootstrapApp() async {
-    final minSplash = Future<void>.delayed(const Duration(milliseconds: 1500));
+    final minSplash = Future<void>.delayed(const Duration(milliseconds: 600));
     final hasPerm = await PermissionController.hasAudioPermission();
 
     if (hasPerm) {
+      // Capture everything needed before navigating away, then run the
+      // library rescan / session restore in the background so the home
+      // screen opens immediately like other music players.
       final settings = ref.read(appSettingsProvider);
+      final libraryController = ref.read(libraryControllerProvider);
+      final audioHandler = ref.read(audioHandlerProvider);
       if (settings.autoScanOnLaunch) {
-        await ref
-            .read(libraryControllerProvider)
-            .rescanLibrary(restoreSessionIfEmpty: true);
-      } else {
-        final songs = await ref.read(allSongsProvider.future);
-        if (settings.resumeOnStartup) {
-          await ref.read(audioHandlerProvider).restoreLastSession(songs);
-        }
+        unawaited(
+          libraryController
+              .rescanLibrary(restoreSessionIfEmpty: true)
+              .catchError((_) => 0),
+        );
+      } else if (settings.resumeOnStartup) {
+        unawaited(
+          ref.read(allSongsProvider.future).then(
+                (songs) => audioHandler.restoreLastSession(songs),
+              ),
+        );
       }
     }
 
     await minSplash;
     if (!mounted) return;
 
-    final nextScreen =
-        hasPerm ? const MainShell() : const PermissionScreen();
+    final nextScreen = hasPerm ? const MainShell() : const PermissionScreen();
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
@@ -100,73 +108,86 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               ),
             ),
           ),
-          SafeArea(
-            child: FadeTransition(
-              opacity: _fadeAnim,
-              child: Column(
-                children: [
-                  const Spacer(flex: 3),
-                  const SonoraWaveLogo(size: 112),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'SONORA',
-                    style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 2.2,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'M  U  S  I  C',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 5,
-                      color: gradient.first.withOpacity(0.95),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    AppConstants.appTagline,
-                    style: TextStyle(
-                      color: context.sonora.textSecondary,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const Spacer(flex: 2),
-                  SizedBox(
-                    width: 42,
-                    height: 42,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 3,
-                      valueColor: AlwaysStoppedAnimation<Color>(gradient.first),
-                      backgroundColor: context.sonora.borderColor,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'LOADING YOUR WORLD...',
-                    style: TextStyle(
-                      color: context.sonora.textSecondary,
-                      fontSize: 11.5,
-                      letterSpacing: 2,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 18),
-                    child: Text(
-                      AppConstants.appVersion,
-                      style: TextStyle(
-                        color: context.sonora.textSecondary.withOpacity(0.7),
-                        fontSize: 12,
+          Positioned.fill(
+            child: SafeArea(
+              child: FadeTransition(
+                opacity: _fadeAnim,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Spacer(flex: 3),
+                      const SonoraWaveLogo(size: 112),
+                      const SizedBox(height: 22),
+                      const Text(
+                        'SONORA',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 2.2,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'M  U  S  I  C',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 5,
+                          color: gradient.first.withOpacity(0.95),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        AppConstants.appTagline,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: context.sonora.textSecondary,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const Spacer(flex: 2),
+                      SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(gradient.first),
+                          backgroundColor: context.sonora.borderColor,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'LOADING YOUR WORLD...',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: context.sonora.textSecondary,
+                          fontSize: 11.5,
+                          letterSpacing: 2,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 18),
+                        child: Text(
+                          AppConstants.appVersion,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color:
+                                context.sonora.textSecondary.withOpacity(0.7),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
 import '../widgets/mini_player.dart';
@@ -8,11 +9,40 @@ import 'library/library_hub_screen.dart';
 import 'playlists/playlists_screen.dart';
 import 'settings/settings_screen.dart';
 
-class MainShell extends ConsumerWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  @override
+  void initState() {
+    super.initState();
+    // Non-blocking: make sure the notification permission is granted so
+    // playback controls show in the notification shade / lock screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final status = await PermissionController.ensureNotificationPermission();
+      if (!mounted) return;
+      if (status != null && status.isPermanentlyDenied) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Notifications are off. Enable them for playback controls.',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: openAppSettings,
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final currentTab = ref.watch(navTabIndexProvider);
     final gradient = context.sonora.brandGradient;
 

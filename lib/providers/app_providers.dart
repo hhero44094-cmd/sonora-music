@@ -81,6 +81,20 @@ class PermissionController {
     }
     return granted;
   }
+
+  /// Re-ask for the notification permission if it is not granted yet.
+  /// Called after the home screen opens (non-blocking) so playback
+  /// notification / lock-screen controls can actually show on Android 13+.
+  /// Returns the resulting status, or null on Android <= 12 where no
+  /// runtime notification permission exists.
+  static Future<PermissionStatus?> ensureNotificationPermission() async {
+    final info = await DeviceInfoPlugin().androidInfo;
+    if (info.version.sdkInt < 33) return null;
+    final status = await Permission.notification.status;
+    if (status.isGranted) return status;
+    if (status.isPermanentlyDenied) return status;
+    return Permission.notification.request();
+  }
 }
 
 final backupHistoryProvider =

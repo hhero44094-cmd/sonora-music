@@ -3,7 +3,7 @@ class AppConstants {
 
   static const String appName = 'SONORA MUSIC';
   static const String appTagline = 'Your Music. Offline. Beautiful.';
-  static const String appVersion = 'v1.0.0';
+  static const String appVersion = 'v1.0.1';
   static const int buildNumber = 100;
   static const String packageName = 'com.fj.sonora_music';
 

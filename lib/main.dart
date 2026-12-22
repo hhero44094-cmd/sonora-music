@@ -17,28 +17,38 @@ late final SonoraAudioHandler globalAudioHandler;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([
+  // Warm up the local SQLite DB in the background; it is opened lazily
+  // wherever needed and must not delay the first frame.
+  unawaited(DatabaseHelper.instance.database.then((_) {}, onError: (_) {}));
+
+  // Load preferences and start the background audio service in parallel
+  // so the app opens as fast as other music players.
+  final prefsFuture = SharedPreferences.getInstance();
+  final orientationFuture = SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
 
-  // Initialize local SQLite DB & SharedPreferences
-  await DatabaseHelper.instance.database;
-  final prefs = await SharedPreferences.getInstance();
-
   // Initialize Background Audio Service (Foreground Media Playback + Notification + Lockscreen)
-  globalAudioHandler = await AudioService.init(
+  final handlerFuture = AudioService.init(
     builder: () => SonoraAudioHandler(),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.fj.sonora_music.playback',
       androidNotificationChannelName: 'SONORA Music Playback',
       androidNotificationChannelDescription:
           'Offline music playback controls and now playing info',
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: true,
+      // Keep the media notification visible while paused so lock-screen /
+      // notification controls stay available. (audio_service requires
+      // androidNotificationOngoing to be false for this combination.)
+      androidNotificationOngoing: false,
+      androidStopForegroundOnPause: false,
       androidNotificationClickStartsActivity: true,
     ),
   );
+
+  final prefs = await prefsFuture;
+  globalAudioHandler = await handlerFuture;
+  unawaited(orientationFuture);
 
   runApp(
     ProviderScope(
