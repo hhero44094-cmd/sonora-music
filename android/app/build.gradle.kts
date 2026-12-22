@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.fj.sonora_music"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // permission_handler_android 14 requires compileSdk 37+
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
