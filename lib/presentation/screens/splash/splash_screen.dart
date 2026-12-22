@@ -1,0 +1,177 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../providers/app_providers.dart';
+import '../../../providers/library_providers.dart';
+import '../../widgets/sonora_logo.dart';
+import '../main_shell.dart';
+import '../onboarding/permission_screen.dart';
+
+class SplashScreen extends ConsumerStatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseController;
+  late final Animation<double> _fadeAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..forward();
+
+    _fadeAnim = CurvedAnimation(
+      parent: _pulseController,
+      curve: Curves.easeOutCubic,
+    );
+
+    _bootstrapApp();
+  }
+
+  Future<void> _bootstrapApp() async {
+    final minSplash = Future<void>.delayed(const Duration(milliseconds: 1500));
+    final hasPerm = await PermissionController.hasAudioPermission();
+
+    if (hasPerm) {
+      final settings = ref.read(appSettingsProvider);
+      if (settings.autoScanOnLaunch) {
+        await ref
+            .read(libraryControllerProvider)
+            .rescanLibrary(restoreSessionIfEmpty: true);
+      } else {
+        final songs = await ref.read(allSongsProvider.future);
+        if (settings.resumeOnStartup) {
+          await ref.read(audioHandlerProvider).restoreLastSession(songs);
+        }
+      }
+    }
+
+    await minSplash;
+    if (!mounted) return;
+
+    final nextScreen =
+        hasPerm ? const MainShell() : const PermissionScreen();
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        pageBuilder: (_, __, ___) => nextScreen,
+        transitionsBuilder: (_, anim, __, child) =>
+            FadeTransition(opacity: anim, child: child),
+        transitionDuration: const Duration(milliseconds: 420),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gradient = context.sonora.brandGradient;
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Stack(
+        children: [
+          // Subtle ambient background glow
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.2),
+                  radius: 0.9,
+                  colors: [
+                    gradient.first.withOpacity(0.16),
+                    gradient.last.withOpacity(0.05),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: FadeTransition(
+              opacity: _fadeAnim,
+              child: Column(
+                children: [
+                  const Spacer(flex: 3),
+                  const SonoraWaveLogo(size: 112),
+                  const SizedBox(height: 22),
+                  const Text(
+                    'SONORA',
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 2.2,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'M  U  S  I  C',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 5,
+                      color: gradient.first.withOpacity(0.95),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    AppConstants.appTagline,
+                    style: TextStyle(
+                      color: context.sonora.textSecondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const Spacer(flex: 2),
+                  SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      valueColor: AlwaysStoppedAnimation<Color>(gradient.first),
+                      backgroundColor: context.sonora.borderColor,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'LOADING YOUR WORLD...',
+                    style: TextStyle(
+                      color: context.sonora.textSecondary,
+                      fontSize: 11.5,
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: Text(
+                      AppConstants.appVersion,
+                      style: TextStyle(
+                        color: context.sonora.textSecondary.withOpacity(0.7),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
