@@ -24,3 +24,19 @@ plugins {
 }
 
 include(":app")
+
+// Diagnostic: surface build failure causes as GitHub Actions annotations
+// (CI logs are not publicly downloadable, annotations are).
+gradle.buildFinished {
+    val failure = this.failure
+    if (failure != null) {
+        var e: Throwable? = failure
+        var depth = 0
+        while (e != null && depth < 10) {
+            val msg = (e.message ?: "").replace("\n", " | ").take(900)
+            println("::error::BUILDFAIL[$depth] " + e.javaClass.name + ": " + msg)
+            e = e.cause
+            depth++
+        }
+    }
+}
