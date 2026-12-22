@@ -43,6 +43,10 @@ Future<void> main() async {
       androidNotificationOngoing: false,
       androidStopForegroundOnPause: false,
       androidNotificationClickStartsActivity: true,
+      androidNotificationIcon: 'mipmap/ic_launcher',
+      // Queue artwork is already cached on disk; preloading art for the
+      // whole queue delays the media session/notification for no benefit.
+      preloadArtwork: false,
     ),
   );
 

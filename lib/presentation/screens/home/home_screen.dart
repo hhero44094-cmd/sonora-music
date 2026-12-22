@@ -18,22 +18,13 @@ import '../library/genres_screen.dart';
 import '../library/most_played_screen.dart';
 import '../library/recently_added_screen.dart';
 import '../library/recently_played_screen.dart';
-import '../onboarding/permission_screen.dart';
 import '../player/full_player_screen.dart';
 import '../playlists/create_playlist_screen.dart';
 import '../playlists/playlist_details_screen.dart';
 import '../search/search_screen.dart';
-import '../stats/listening_stats_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
-
-  String _greeting() {
-    final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good Morning';
-    if (hour < 17) return 'Good Afternoon';
-    return 'Good Evening';
-  }
 
   String _formatRemaining(Duration total, Duration pos) {
     final rem = total - pos;
@@ -56,7 +47,6 @@ class HomeScreen extends ConsumerWidget {
         ref.watch(isPlayingProvider).valueOrNull ?? handler.isPlaying;
     final position =
         ref.watch(positionProvider).valueOrNull ?? handler.currentPosition;
-    final isScanning = ref.watch(isScanningProvider);
 
     final gradient = context.sonora.brandGradient;
 
@@ -68,109 +58,10 @@ class HomeScreen extends ConsumerWidget {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            // Header
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _greeting(),
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            "Let's vibe",
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Listening Stats',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ListeningStatsScreen(),
-                          ),
-                        );
-                      },
-                      icon: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: context.sonora.surfaceColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: context.sonora.borderColor),
-                        ),
-                        child: Icon(
-                          Icons.bar_chart_rounded,
-                          color: gradient.first,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Rescan Library',
-                      onPressed: isScanning
-                          ? null
-                          : () async {
-                              final hasPerm = await PermissionController
-                                  .hasAudioPermission();
-                              if (!hasPerm) {
-                                if (context.mounted) {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const PermissionScreen(),
-                                    ),
-                                  );
-                                }
-                                return;
-                              }
-                              final cnt = await ref
-                                  .read(libraryControllerProvider)
-                                  .rescanLibrary();
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Synced $cnt local tracks'),
-                                  ),
-                                );
-                              }
-                            },
-                      icon: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: context.sonora.surfaceColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: context.sonora.borderColor),
-                        ),
-                        child: isScanning
-                            ? SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: gradient.first,
-                                ),
-                              )
-                            : const Icon(Icons.sync_rounded, size: 20),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
             // Search Bar + Equalizer shortcut
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
                 child: Row(
                   children: [
                     Expanded(

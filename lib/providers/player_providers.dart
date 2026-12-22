@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/models/equalizer_model.dart';
 import '../data/models/lyrics_model.dart';
 import '../data/models/song_model.dart';
@@ -59,10 +60,24 @@ class EqualizerController extends StateNotifier<EqualizerSettingsModel?> {
   Future<void> load() async {
     _presets =
         await SettingsBackupRepository.instance.getAllEqualizerPresets();
-    final active = _presets.firstWhere(
+    var active = _presets.firstWhere(
       (e) => e.isActive,
       orElse: () => _presets.first,
     );
+    // v1.0.2: equalizer used to seed OFF, so sliders looked dead and
+    // bass/virtualizer had no effect. Turn it (and loudness) ON once for
+    // existing installs; after that the user's own toggle choice rules.
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool('eq_default_on_v102') ?? false)) {
+      await prefs.setBool('eq_default_on_v102', true);
+      if (!active.isEnabled || !active.loudnessEnabled) {
+        active = active.copyWith(isEnabled: true, loudnessEnabled: true);
+        await SettingsBackupRepository.instance
+            .saveAndActivateEqualizer(active);
+        _presets =
+            await SettingsBackupRepository.instance.getAllEqualizerPresets();
+      }
+    }
     state = active;
     await NativeAudioEffectsService.instance.applyFullSettings(active);
   }
@@ -77,8 +92,8 @@ class EqualizerController extends StateNotifier<EqualizerSettingsModel?> {
   }
 
   Future<void> selectPreset(EqualizerSettingsModel preset) async {
-    final enabled = state?.isEnabled ?? true;
-    final updated = preset.copyWith(isEnabled: enabled, isActive: true);
+    // Tapping a preset means "use it": always switch the equalizer on.
+    final updated = preset.copyWith(isEnabled: true, isActive: true);
     state = updated;
     await NativeAudioEffectsService.instance.applyFullSettings(updated);
     await SettingsBackupRepository.instance.saveAndActivateEqualizer(updated);
@@ -163,6 +178,7 @@ class EqualizerController extends StateNotifier<EqualizerSettingsModel?> {
       virtualizer: 0,
       reverbPreset: 0,
       loudnessEnabled: false,
+      isEnabled: true,
     );
     state = updated;
     await NativeAudioEffectsService.instance.applyFullSettings(updated);

@@ -130,9 +130,7 @@ class EqualizerScreen extends ConsumerWidget {
                           Text(
                             _formatDb(levelMb.round()),
                             style: TextStyle(
-                              color: eq.isEnabled
-                                  ? gradient.last
-                                  : context.sonora.textSecondary,
+                              color: gradient.last,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -148,9 +146,8 @@ class EqualizerScreen extends ConsumerWidget {
                                   thumbShape: const RoundSliderThumbShape(
                                     enabledThumbRadius: 8,
                                   ),
-                                  activeTrackColor: eq.isEnabled
-                                      ? gradient.first
-                                      : Colors.grey,
+                                  activeTrackColor: gradient.first,
+                                  thumbColor: gradient.last,
                                   inactiveTrackColor:
                                       context.sonora.borderColor,
                                 ),

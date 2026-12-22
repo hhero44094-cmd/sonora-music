@@ -1,7 +1,14 @@
 package com.fj.sonora_music
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.content.IntentSender
 import android.graphics.Bitmap
@@ -16,6 +23,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
+import androidx.core.app.NotificationCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -37,6 +45,12 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val MEDIA_CHANNEL = "com.fj.sonora_music/media"
         private const val EFFECTS_CHANNEL = "com.fj.sonora_music/audio_effects"
+        const val NOTIFICATION_CHANNEL_NAME = "com.fj.sonora_music/playback_notification"
+        // Same id + channel audio_service uses, so this guaranteed
+        // notification replaces (never duplicates) the media notification.
+        const val PLAYBACK_NOTIFICATION_ID = 1124
+        const val PLAYBACK_CHANNEL_ID = "com.fj.sonora_music.playback"
+        var playbackActionCallback: ((String) -> Unit)? = null
         private const val REQUEST_DELETE_CODE = 4001
         private const val REQUEST_WRITE_CODE = 4002
     }
@@ -68,6 +82,114 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 handleEffectsCall(call, result)
             }
+
+        val notificationChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, NOTIFICATION_CHANNEL_NAME
+        )
+        playbackActionCallback = { action ->
+            notificationChannel.invokeMethod("action", action)
+        }
+        notificationChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    showPlaybackNotification(
+                        title = call.argument<String>("title") ?: "SONORA MUSIC",
+                        artist = call.argument<String>("artist") ?: "",
+                        album = call.argument<String>("album") ?: "",
+                        playing = call.argument<Boolean>("playing") ?: false,
+                        artworkPath = call.argument<String>("artworkPath")
+                    )
+                    result.success(null)
+                }
+                "cancel" -> {
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE)
+                        as NotificationManager
+                    nm.cancel(PLAYBACK_NOTIFICATION_ID)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, PlaybackActionReceiver::class.java).apply {
+            this.action = "com.fj.sonora_music.action.$action"
+            putExtra("playback_action", action)
+        }
+        return PendingIntent.getBroadcast(
+            this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun showPlaybackNotification(
+        title: String,
+        artist: String,
+        album: String,
+        playing: Boolean,
+        artworkPath: String?
+    ) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            nm.getNotificationChannel(PLAYBACK_CHANNEL_ID) == null
+        ) {
+            val channel = NotificationChannel(
+                PLAYBACK_CHANNEL_ID,
+                "SONORA Music Playback",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            channel.description = "Offline music playback controls and now playing info"
+            channel.setShowBadge(false)
+            nm.createNotificationChannel(channel)
+        }
+
+        val contentIntent = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(this, PLAYBACK_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(artist)
+            .setSubText(album)
+            .setContentIntent(contentIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(playing)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                android.R.drawable.ic_media_previous, "Previous",
+                actionPendingIntent("previous", 1)
+            )
+            .addAction(
+                if (playing) android.R.drawable.ic_media_pause
+                else android.R.drawable.ic_media_play,
+                if (playing) "Pause" else "Play",
+                actionPendingIntent("play_pause", 2)
+            )
+            .addAction(
+                android.R.drawable.ic_media_next, "Next",
+                actionPendingIntent("next", 3)
+            )
+
+        if (!artworkPath.isNullOrBlank()) {
+            try {
+                val artFile = File(artworkPath)
+                if (artFile.exists() && artFile.length() > 0) {
+                    BitmapFactory.decodeFile(artworkPath)?.let { bmp ->
+                        builder.setLargeIcon(bmp)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        nm.notify(PLAYBACK_NOTIFICATION_ID, builder.build())
     }
 
     override fun onDestroy() {
@@ -1032,5 +1154,14 @@ class MainActivity : AudioServiceActivity() {
         presetReverb = null
         loudnessEnhancer = null
         currentSessionId = 0
+    }
+}
+
+/** Receives taps on the playback notification actions and forwards them
+ *  to the Dart audio handler through MainActivity's method channel. */
+class PlaybackActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.getStringExtra("playback_action") ?: return
+        MainActivity.playbackActionCallback?.invoke(action)
     }
 }

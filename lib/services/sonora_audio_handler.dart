@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_constants.dart';
@@ -103,8 +105,67 @@ class SonoraAudioHandler extends BaseAudioHandler
   SleepTimerState get sleepTimerState => _sleepTimerState;
   int? get audioSessionId => _player.androidAudioSessionId;
 
+  static const MethodChannel _notificationChannel =
+      MethodChannel('com.fj.sonora_music/playback_notification');
+
   SonoraAudioHandler() {
+    // Register player -> notification propagation synchronously, before any
+    // async session setup, so the very first play always broadcasts state.
+    _player.playbackEventStream.listen(_broadcastPlaybackState);
+    _player.playingStream.listen((playing) {
+      if (playing) {
+        _trackSegmentStartedAt ??= DateTime.now();
+      } else {
+        _flushSegmentListeningTime();
+      }
+      _broadcastPlaybackState(_player.playbackEvent);
+      _updateFallbackNotification();
+      _saveSessionState();
+    });
+    _notificationChannel.setMethodCallHandler((call) async {
+      if (call.method == 'action') {
+        switch (call.arguments as String?) {
+          case 'previous':
+            await skipToPrevious();
+            break;
+          case 'play_pause':
+            if (_player.playing) {
+              await pause();
+            } else {
+              await play();
+            }
+            break;
+          case 'next':
+            await skipToNext();
+            break;
+        }
+      }
+    });
+    _broadcastPlaybackState(_player.playbackEvent);
     _init();
+  }
+
+  /// Guaranteed visible playback notification, posted natively with the
+  /// same notification id (1124) and channel audio_service uses, so the
+  /// two can never duplicate: whichever posts last simply replaces it.
+  Future<void> _updateFallbackNotification() async {
+    final song = _currentSong;
+    try {
+      if (song == null) {
+        await _notificationChannel.invokeMethod('cancel');
+        return;
+      }
+      await _notificationChannel.invokeMethod('show', {
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+        'playing': _player.playing,
+        'artworkPath':
+            _validArtUri(song.artworkPath) != null ? song.artworkPath : null,
+      });
+    } catch (_) {
+      // Notification is best-effort; playback must never break over it.
+    }
   }
 
   Future<void> _init() async {
@@ -157,19 +218,6 @@ class SonoraAudioHandler extends BaseAudioHandler
       }
     });
 
-    // Propagate player state to Android media notification & lockscreen
-    _player.playbackEventStream.listen(_broadcastPlaybackState);
-
-    _player.playingStream.listen((playing) {
-      if (playing) {
-        _trackSegmentStartedAt ??= DateTime.now();
-      } else {
-        _flushSegmentListeningTime();
-      }
-      _broadcastPlaybackState(_player.playbackEvent);
-      _saveSessionState();
-    });
-
     // Track changes
     _player.currentIndexStream.listen((index) async {
       if (index == null || index < 0 || index >= _songsQueue.length) return;
@@ -199,6 +247,7 @@ class SonoraAudioHandler extends BaseAudioHandler
 
       mediaItem.add(_songToMediaItem(song));
       _broadcastPlaybackState(_player.playbackEvent);
+      _updateFallbackNotification();
       _saveSessionState();
     });
 
@@ -238,6 +287,16 @@ class SonoraAudioHandler extends BaseAudioHandler
     }
   }
 
+  Uri? _validArtUri(String? path) {
+    if (path == null || path.isEmpty) return null;
+    try {
+      // A missing/invalid art file can make the Android notification
+      // builder fail silently; only hand over art that really exists.
+      if (File(path).existsSync()) return Uri.file(path);
+    } catch (_) {}
+    return null;
+  }
+
   MediaItem _songToMediaItem(SongModel song) {
     return MediaItem(
       id: song.id.toString(),
@@ -245,9 +304,7 @@ class SonoraAudioHandler extends BaseAudioHandler
       artist: song.artist,
       album: song.album,
       duration: song.duration,
-      artUri: (song.artworkPath != null && song.artworkPath!.isNotEmpty)
-          ? Uri.file(song.artworkPath!)
-          : null,
+      artUri: _validArtUri(song.artworkPath),
       extras: {
         'songId': song.id,
         'filePath': song.filePath,
@@ -433,6 +490,7 @@ class SonoraAudioHandler extends BaseAudioHandler
     _songsQueueController.add(const []);
     _currentSongController.add(null);
     queue.add(const []);
+    _updateFallbackNotification();
     _saveSessionState();
   }
 
@@ -500,6 +558,18 @@ class SonoraAudioHandler extends BaseAudioHandler
     if (await session.setActive(true)) {
       await _player.setVolume(1.0);
       await _player.play();
+      // Make sure native EQ/bass/virtualizer/reverb/loudness are bound to
+      // the live audio session and saved settings are applied, even if
+      // the session-id stream event was missed.
+      unawaited(_ensureEffectsBound());
+    }
+  }
+
+  Future<void> _ensureEffectsBound() async {
+    final sessionId = _player.androidAudioSessionId;
+    if (sessionId != null && sessionId > 0) {
+      await NativeAudioEffectsService.instance.initEffects(sessionId);
+      await _applySavedEqualizerSettings();
     }
   }
 
@@ -545,6 +615,9 @@ class SonoraAudioHandler extends BaseAudioHandler
   Future<void> stop() async {
     await _commitSongListeningStats(completed: false);
     await _player.stop();
+    try {
+      await _notificationChannel.invokeMethod('cancel');
+    } catch (_) {}
     await super.stop();
   }
 

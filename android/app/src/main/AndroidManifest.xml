@@ -67,6 +67,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- Playback notification action buttons -->
+        <receiver
+            android:name=".PlaybackActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.fj.sonora_music.action.previous" />
+                <action android:name="com.fj.sonora_music.action.play_pause" />
+                <action android:name="com.fj.sonora_music.action.next" />
+            </intent-filter>
+        </receiver>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

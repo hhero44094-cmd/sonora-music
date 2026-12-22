@@ -344,12 +344,12 @@ class DatabaseHelper {
     for (final preset in presets) {
       await db.insert('equalizer_settings', {
         'preset_name': preset['preset_name'],
-        'is_enabled': 0,
+        'is_enabled': preset['active'] == 1 ? 1 : 0,
         'band_levels_json': jsonEncode(preset['bands']),
         'bass_boost': preset['bass'],
         'virtualizer': preset['virt'],
         'reverb_preset': preset['reverb'],
-        'loudness_enabled': 0,
+        'loudness_enabled': preset['active'] == 1 ? 1 : 0,
         'loudness_gain_mb': 500,
         'is_custom': preset['custom'],
         'is_active': preset['active'],
