@@ -210,31 +210,59 @@ class EqualizerScreen extends ConsumerWidget {
                 Divider(color: context.sonora.borderColor),
                 const SizedBox(height: 10),
 
-                // Reverb Selector (Off, Room, Hall, Plate)
-                Row(
+                // Reverb Selector (all Android presets, wraps cleanly)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Reverb',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Text(
-                      'Reverb',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const Spacer(),
-                    ...[
-                      (label: 'Off', code: 0),
-                      (label: 'Room', code: 1),
-                      (label: 'Hall', code: 4),
-                      (label: 'Plate', code: 6),
-                    ].map((r) {
-                      final selected = eq.reverbPreset == r.code;
-                      return Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: ChoiceChip(
-                          label: Text(r.label),
-                          selected: selected,
-                          onSelected: (_) => controller.setReverb(r.code),
+                    (label: 'Off', code: 0),
+                    (label: 'Small Room', code: 1),
+                    (label: 'Medium Room', code: 2),
+                    (label: 'Large Room', code: 3),
+                    (label: 'Medium Hall', code: 4),
+                    (label: 'Large Hall', code: 5),
+                    (label: 'Plate', code: 6),
+                  ].map((r) {
+                    final selected = eq.reverbPreset == r.code;
+                    return GestureDetector(
+                      onTap: () => controller.setReverb(r.code),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 9),
+                        decoration: BoxDecoration(
+                          gradient: selected
+                              ? LinearGradient(colors: gradient)
+                              : null,
+                          color: selected
+                              ? null
+                              : context.sonora.surfaceColor,
+                          borderRadius: BorderRadius.circular(12),
+                          border: selected
+                              ? null
+                              : Border.all(
+                                  color: context.sonora.borderColor),
                         ),
-                      );
-                    }),
-                  ],
+                        child: Text(
+                          r.label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? Colors.white
+                                : context.sonora.textSecondary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 10),
 

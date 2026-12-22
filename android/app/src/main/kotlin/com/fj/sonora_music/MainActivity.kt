@@ -17,7 +17,7 @@ import android.media.MediaScannerConnection
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
-import android.media.audiofx.PresetReverb
+import android.media.audiofx.EnvironmentalReverb
 import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.Build
@@ -67,7 +67,8 @@ class MainActivity : AudioServiceActivity() {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
-    private var presetReverb: PresetReverb? = null
+    private var presetReverb: EnvironmentalReverb? = null
+    private var currentReverbPreset: Int = 0
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -945,7 +946,7 @@ class MainActivity : AudioServiceActivity() {
                     equalizer?.enabled = enabled
                     bassBoost?.enabled = enabled && (bassBoost?.roundedStrength ?: 0) > 0
                     virtualizer?.enabled = enabled && (virtualizer?.roundedStrength ?: 0) > 0
-                    presetReverb?.enabled = enabled && (presetReverb?.preset ?: 0) > 0
+                    presetReverb?.enabled = enabled && currentReverbPreset > 0
                     if (!enabled) loudnessEnhancer?.enabled = false
                     result.success(true)
                 } catch (e: Exception) {
@@ -1023,8 +1024,56 @@ class MainActivity : AudioServiceActivity() {
                 val preset = (call.argument<Int>("preset") ?: 0).coerceIn(0, 6)
                 val eqEnabled = call.argument<Boolean>("eqEnabled") ?: true
                 try {
+                    currentReverbPreset = preset
                     presetReverb?.let { rv ->
-                        rv.preset = preset.toShort()
+                        // EnvironmentalReverb is an insert effect, so it is
+                        // actually audible on ExoPlayer's audio session
+                        // (PresetReverb is auxiliary and needs attachAuxEffect,
+                        // which ExoPlayer never calls -> silent no-op).
+                        when (preset) {
+                            1 -> { // Small Room
+                                rv.roomLevel = (-500).toShort(); rv.roomHFLevel = (-1000).toShort()
+                                rv.decayTime = 1100; rv.decayHFRatio = 830.toShort()
+                                rv.reflectionsLevel = (-1200).toShort(); rv.reflectionsDelay = 7
+                                rv.reverbLevel = (-800).toShort(); rv.reverbDelay = 11
+                                rv.diffusion = 1000.toShort(); rv.density = 1000.toShort()
+                            }
+                            2 -> { // Medium Room
+                                rv.roomLevel = (-300).toShort(); rv.roomHFLevel = (-800).toShort()
+                                rv.decayTime = 1800; rv.decayHFRatio = 750.toShort()
+                                rv.reflectionsLevel = (-900).toShort(); rv.reflectionsDelay = 12
+                                rv.reverbLevel = (-400).toShort(); rv.reverbDelay = 18
+                                rv.diffusion = 1000.toShort(); rv.density = 1000.toShort()
+                            }
+                            3 -> { // Large Room
+                                rv.roomLevel = (-100).toShort(); rv.roomHFLevel = (-600).toShort()
+                                rv.decayTime = 2600; rv.decayHFRatio = 700.toShort()
+                                rv.reflectionsLevel = (-700).toShort(); rv.reflectionsDelay = 18
+                                rv.reverbLevel = (-100).toShort(); rv.reverbDelay = 25
+                                rv.diffusion = 1000.toShort(); rv.density = 1000.toShort()
+                            }
+                            4 -> { // Medium Hall
+                                rv.roomLevel = (-200).toShort(); rv.roomHFLevel = (-500).toShort()
+                                rv.decayTime = 3500; rv.decayHFRatio = 650.toShort()
+                                rv.reflectionsLevel = (-600).toShort(); rv.reflectionsDelay = 22
+                                rv.reverbLevel = 200.toShort(); rv.reverbDelay = 32
+                                rv.diffusion = 1000.toShort(); rv.density = 1000.toShort()
+                            }
+                            5 -> { // Large Hall
+                                rv.roomLevel = 0.toShort(); rv.roomHFLevel = (-400).toShort()
+                                rv.decayTime = 5000; rv.decayHFRatio = 600.toShort()
+                                rv.reflectionsLevel = (-500).toShort(); rv.reflectionsDelay = 30
+                                rv.reverbLevel = 500.toShort(); rv.reverbDelay = 45
+                                rv.diffusion = 1000.toShort(); rv.density = 1000.toShort()
+                            }
+                            6 -> { // Plate
+                                rv.roomLevel = (-200).toShort(); rv.roomHFLevel = (-200).toShort()
+                                rv.decayTime = 2500; rv.decayHFRatio = 900.toShort()
+                                rv.reflectionsLevel = (-1500).toShort(); rv.reflectionsDelay = 5
+                                rv.reverbLevel = 600.toShort(); rv.reverbDelay = 8
+                                rv.diffusion = 1000.toShort(); rv.density = 1000.toShort()
+                            }
+                        }
                         rv.enabled = eqEnabled && preset > 0
                     }
                     result.success(true)
@@ -1085,7 +1134,7 @@ class MainActivity : AudioServiceActivity() {
         }
 
         try {
-            presetReverb = PresetReverb(0, sessionId)
+            presetReverb = EnvironmentalReverb(0, sessionId)
         } catch (_: Exception) {
             presetReverb = null
         }
